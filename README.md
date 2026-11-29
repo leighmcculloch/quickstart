@@ -54,7 +54,7 @@ The image runs the following software:
 
 HTTP APIs and Tools are available at the following port and paths:
 
-- Horizon: `http://localhost:8000/`
+- Horizon: `http://localhost:8000/` (requires `--enable core,horizon,rpc` or another service list that includes `horizon`)
 - RPC: `http://localhost:8000/rpc`
 - Lab: `http://localhost:8000/lab`
 - Friendbot: `http://localhost:8000/friendbot`
@@ -120,7 +120,7 @@ First, decide whether you want your container to be part of the public, producti
 
 Next, you must decide whether you will use a docker volume or not. When not using a volume, the container is in _ephemeral mode_, that is, nothing will be persisted between runs of the container. _Persistent mode_ is the alternative, which should be used in the case that you need to either customize your configuration (such as to add a validation seed) or would like avoid a slow catchup to the Stellar network in the case of a crash or server restart. We recommend persistent mode for anything besides a development or test environment.
 
-Finally, you must decide what ports to expose. The software in these images listen on 4 ports, each of which you may or may not want to expose to the network your host system is connected to. A container that exposes no ports isn't very useful, so we recommend at a minimum you expose the horizon http port. See the "Ports" section below for a more nuanced discussion regarding the decision about what ports to expose.
+Finally, decide which ports to expose. To access the HTTP APIs from the host, expose port 8000. See the "Ports" section below for more on which ports to expose.
 
 After deciding on the questions above, you can setup your container. Please refer to the appropriate section below based upon what mode you will run the container in.
 
@@ -165,12 +165,12 @@ _Note: In pubnet mode the node will consume more disk, memory, and CPU resources
 
 ### Service Options
 
-The image runs all services available by default, but can be configured to run only certain services as needed. The option for configuring which services run is the `--enable` option.
+By default, Quickstart starts Stellar Core and Stellar RPC (`core,rpc`). Horizon is included in the image but does not start by default.
 
-The option takes a comma-separated list of service names to enable. To enable all services which is the default behavior, use:
+The `--enable` option replaces the default list with a comma-separated list of service names. To add Horizon while keeping Core and RPC, use:
 
-```
---enable core,horizon,rpc,lab
+```shell
+docker run --rm -it -p 8000:8000 stellar/quickstart --local --enable core,horizon,rpc
 ```
 
 To run only select services, simply specify only those services. For example, to enable the RPC, use:
@@ -185,7 +185,7 @@ To enable [Stellar Lab](https://github.com/stellar/laboratory) which will use th
 --enable lab
 ```
 
-**Note: In `--local` mode the `core` service always runs no matter what options are passed, the `friendbot` faucet service runs whenever `horizon` is running, and `horizon` is run when `rpc` is requested so that friendbot is available.**
+**Note: In `--local` mode, Core always runs. Friendbot runs when either RPC or Horizon is enabled, and it uses RPC when both are enabled.**
 
 ### Core Options
 
@@ -235,7 +235,7 @@ docker run -e CORE_USE_POSTGRES=true -p "8000:8000" stellar/quickstart --local
 ```
 
 When `CORE_USE_POSTGRES=true`:
-- A `core` PostgreSQL database is created alongside the `horizon` database
+- A `core` PostgreSQL database is created (`horizon` is only created when Horizon is enabled)
 - Stellar Core connects to PostgreSQL instead of SQLite
 - PostgreSQL is started before Stellar Core
 
@@ -310,9 +310,9 @@ Add this step to your GitHub Actions workflow:
   uses: stellar/quickstart@main
 ```
 
-This will start a local Stellar network with all services available on port 8000.
+This starts a local Stellar network with Core, RPC, and Friendbot. RPC and Friendbot are available on port 8000. To also start Horizon, set `enable: "core,horizon,rpc"` in the action's `with` block.
 
-The action waits for all services to be healthy before proceeding to the next step in the workflow.
+The action waits for the RPC and Friendbot health checks before proceeding to the next step in the workflow.
 
 #### Configuration Options
 
@@ -325,7 +325,7 @@ The action supports several configuration options. None are required and default
     tag: "latest"                         # Image tag (default: "latest")
     image: "docker.io/stellar/quickstart" # Image name (default: "docker.io/stellar/quickstart")
     network: "local"                      # Network: local, testnet, futurenet (default: "local")
-    enable: "core,horizon,rpc"            # Services to enable (default: "core,horizon,rpc")
+    enable: "core,rpc"                    # Use "core,horizon,rpc" to also start Horizon
     protocol_version: ""                  # Protocol version to run for 'local' network only (leave blank for default for image)"
     core_log_level: ""                    # Core log level: FATAL, ERROR, WARNING, INFO, DEBUG, TRACE (default: "")
     enable_logs: "true"                   # Enable container logs (default: "true")
@@ -352,7 +352,6 @@ jobs:
         run: |
           # Your test commands here
           # Services are available at:
-          # - Horizon: http://localhost:8000
           # - RPC: http://localhost:8000/rpc  
           # - Friendbot: http://localhost:8000/friendbot
 ```
@@ -438,13 +437,13 @@ Docker containers can be run interactively (using the `-it` flags) or in a detac
 
 Ephermeral mode is provided to support development and testing environments. Every time you start a container in ephemeral mode, the database starts empty and a default configuration file will be used for the appropriate network.
 
-Starting an ephemeral node is simple, just craft a `docker run` command to launch the appropriate image but _do not mount a volume_. To craft your docker command, you need the network name you intend to run against and the flags to expose the ports your want available (See the section named "Ports" below to learn about exposing ports). Thus, launching a testnet node while exposing horizon would be:
+Starting an ephemeral node is simple, just craft a `docker run` command to launch the appropriate image but _do not mount a volume_. To craft your docker command, you need the network name you intend to run against and the flags to expose the ports you want available (see "Ports" below). To launch a testnet node and expose RPC:
 
 ```shell
 $ docker run --rm -it -p "8000:8000" --name stellar stellar/quickstart --testnet
 ```
 
-As part of launching, an ephemeral mode container will generate a random password for securing the postgresql service and will output it to standard out. You may use this password (provided you have exposed the postgresql port) to access the running postgresql database (See the section "Accessing Databases" below).
+If PostgreSQL is needed (for Horizon or for Core configured to use PostgreSQL), an ephemeral container generates a random database password and prints it to standard output. You may use this password (provided you have exposed the PostgreSQL port) to access the database (see "Accessing Databases" below).
 
 ### Persistent mode
 

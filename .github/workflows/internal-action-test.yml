@@ -62,18 +62,12 @@ jobs:
       with:
         artifact: ${{ inputs.artifact }}
         tag: ${{ inputs.tag }}
-    - name: "Run basic test making sure RPC and Horizon are available"
-      run: >
-        RESP=`curl --no-progress-meter -X POST -H 'Content-Type: application/json' -d 
-        '{"jsonrpc": "2.0", "id": 8675309, "method": "getLatestLedger"}' http://localhost:8000/rpc`
-        
+    - name: Check default services
+      run: |
+        RESP=$(curl --no-progress-meter --fail -X POST -H 'Content-Type: application/json' -d \
+          '{"jsonrpc": "2.0", "id": 8675309, "method": "getLatestLedger"}' http://localhost:8000/rpc)
         echo "RPC getLatestLedger response: $RESP"
-
         echo "$RESP" | grep sequence
-        
-        RESP=`curl -i -o - --silent 'http://localhost:8000/ledgers?limit=1'
-        -H 'Accept: application/json'`
-        
-        echo "Horizon ledgers response: $RESP"
-        
-        echo "$RESP" | grep "200 OK"
+        status=$(docker exec stellar supervisorctl status || true)
+        echo "$status"
+        echo "$status" | grep -E '^horizon[[:space:]]+STOPPED'

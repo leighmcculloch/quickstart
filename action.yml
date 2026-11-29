@@ -13,7 +13,7 @@ inputs:
     default: ""
   enable:
     description: "Services to enable"
-    default: "core,horizon,rpc"
+    default: "core,rpc"
   network:
     description: "Network to run"
     default: "local"
